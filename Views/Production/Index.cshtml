@@ -1,0 +1,1245 @@
+@model ProductionPlanningSystem.Models.ViewModels.ProductionIndexViewModel
+@using System.Globalization
+
+@{
+    ViewData["Title"] = "Daftar Produksi Plan & SMT Dashboard";
+    var uniqueStatuses = ViewBag.UniqueStatuses as IEnumerable<string>;
+    var displayDates = ViewBag.DisplayDates as List<DateTime>;
+    var allHistory = ViewBag.AllUploadHistory as IEnumerable<ProductionPlanningSystem.Models.UploadHistory>;
+    var currentBatchId = ViewBag.CurrentUploadId as int?;
+    var currentBatchInfo = ViewBag.LastUploadInfo as ProductionPlanningSystem.Models.UploadHistory;
+}
+<style>
+    .border-end-bold { border-right: 2px solid #dee2e6 !important; }
+    .x-small { font-size: 0.7rem; }
+    .table-responsive::-webkit-scrollbar { height: 8px; }
+    .table-responsive::-webkit-scrollbar-thumb { background: #ccc; border-radius: 4px; }
+    .sticky-col { position: sticky; left: 0; background-color: #f8f9fa !important; z-index: 10; border-right: 2px solid #dee2e6 !important; }
+    .opacity-75 { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-style: dashed !important; }
+    .custom-tooltip .tooltip-inner { background-color: #212529; padding: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+    .filter-btn {
+        padding: 4px;
+        font-size: 0.9rem;
+        color: #ffc107 !important;
+        cursor: pointer;
+        opacity: 0.8;
+        transition: 0.3s;
+    }
+    .filter-btn:hover { opacity: 1; color: white !important; }
+    .filter-btn.active { color: #00ff00 !important; opacity: 1; }
+
+    .master-plan-container {
+        max-height: 600px;
+        overflow: auto;
+        border: 1px solid #dee2e6;
+        position: relative;
+    }
+
+    #masterPlanTable thead th {
+        position: sticky !important;
+        top: 0;
+        z-index: 1020;
+        background-color: #212529 !important;
+        box-shadow: inset 0 -1px 0 #dee2e6;
+    }
+    .filter-year-group {
+        background-color: #e9ecef;
+        padding: 2px 10px;
+        font-weight: bold;
+        font-size: 0.75rem;
+        margin-top: 5px;
+        border-radius: 4px;
+    }
+
+    .filter-dropdown-menu {
+        position: absolute !important;
+        z-index: 3000 !important;
+        min-width: 250px;
+        border: 1px solid #ccc;
+    }
+    .dropdown {
+        position: static !important;
+    }
+    .table-responsive { overflow: visible !important; }
+    .filter-options-container {
+        max-height: 200px;
+        overflow-y: auto;
+        margin: 10px 0;
+        border: 1px solid #eee;
+        padding: 8px;
+        background: #f9f9f9;
+        border-radius: 4px;
+    }
+    .btn-xs { padding: 0.25rem 0.4rem; font-size: 0.75rem; }
+    .filter-indent-month { margin-left: 20px; border-left: 1px dashed #ccc; padding-left: 10px; }
+    .filter-indent-date { margin-left: 40px; border-left: 1px dashed #ccc; padding-left: 10px; }
+    .tree-toggle { cursor: pointer; margin-right: 5px; font-size: 0.8rem; color: #0d6efd; }
+    .hidden-node { display: none; }
+</style>
+
+@if (Model.ShowCapacityAlert)
+{
+    <div class="alert alert-danger alert-dismissible fade show shadow mb-4" role="alert">
+        <h4 class="alert-heading"><i class="bi bi-exclamation-triangle-fill"></i> Max Capacity Alert!</h4>
+        <p>Terdeteksi penumpukan jadwal kitting (Component Melebihi 500) pada batch ini:</p>
+        <ul class="mb-0">
+            @foreach (var msg in Model.AlertMessages)
+            {
+                <li>@msg</li>
+            }
+        </ul>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>@ViewData["Title"]</h2>
+    <div>
+        <a asp-action="Upload" class="btn btn-success"><i class="bi bi-file-earmark-spreadsheet"></i> Upload Excel</a>
+    </div>
+</div>
+
+<div id="shortageAlertContainer">
+</div>
+
+<div class="card mb-4 border-info shadow-sm">
+    <div class="card-header bg-info text-white fw-bold">
+        <i class="bi bi-clock-history me-2"></i> Pilih Data Berdasarkan Waktu Upload
+    </div>
+    <div class="card-body bg-light py-2">
+        <form asp-action="Index" method="get" class="row g-3 align-items-end">
+            <div class="col-md-7">
+                <label class="form-label small fw-bold">Daftar Upload History (Terbaru -> Lama):</label>
+                <select name="historicalUploadId" class="form-select select2-history" onchange="this.form.submit()">
+                    @if (allHistory != null)
+                    {
+                        foreach (var hist in allHistory)
+                        {
+                            <option value="@hist.Id" selected="@(currentBatchId == hist.Id)">
+                                @hist.UploadDate.ToString("dd/MM/yyyy HH:mm") - @hist.FileName (oleh @hist.UploadedBy)
+                            </option>
+                        }
+                    }
+                </select>
+            </div>
+            <div class="col-md-5 text-end">
+                @if (currentBatchInfo != null)
+                {
+                    <div class="badge bg-white text-dark border p-2 w-100 text-start shadow-sm">
+                        <i class="bi bi-info-circle text-primary"></i>
+                        Batch Aktif: <strong>@currentBatchInfo.FileName</strong>
+                        <span class="text-muted ms-2">(@currentBatchInfo.UploadDate.ToString("g"))</span>
+                    </div>
+                }
+            </div>
+            <input type="hidden" name="startDate" value="@Model.FilterStartDate.ToString("yyyy-MM-dd")" />
+            <input type="hidden" name="endDate" value="@Model.FilterEndDate.ToString("yyyy-MM-dd")" />
+        </form>
+    </div>
+</div>
+
+<div id="smtDashboardContainer">
+    <div class="card shadow-sm border-primary mb-5">
+        <div class="card-header bg-primary text-white fw-bold">
+            <i class="bi bi-cpu-fill me-2"></i> SMT Line Schedule Dashboard
+        </div>
+    <div class="card-body">
+        <form asp-action="Index" method="get" class="row g-3 mb-4 align-items-end">
+            <input type="hidden" name="historicalUploadId" value="@currentBatchId" />
+            <div class="col-md-3">
+                <label class="form-label small">Start Date</label>
+                <input type="date" name="startDate" value="@Model.FilterStartDate.ToString("yyyy-MM-dd")" class="form-control" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">End Date</label>
+                <input type="date" name="endDate" value="@Model.FilterEndDate.ToString("yyyy-MM-dd")" class="form-control" />
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary w-100">Apply Filter</button>
+            </div>
+        </form>
+
+        <div class="table-responsive">
+            <table class="table table-bordered align-middle shadow-sm" style="font-size: 0.85rem;">
+                <thead class="bg-dark text-white text-center">
+                    <tr>
+                        <th rowspan="2" class="align-middle sticky-col" style="width: 120px;">SMT LINE</th>
+                        @if (displayDates != null)
+                        {
+                            @foreach (var date in displayDates)
+                            {
+                                <th class="p-1">@date.ToString("dd-MMM")</th>
+                            }
+                        }
+                    </tr>
+                    <tr>
+                        @if (displayDates != null)
+                        {
+                            @foreach (var date in displayDates)
+                            {
+                                <th class="p-1 fw-normal small">@date.ToString("dddd")</th>
+                            }
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in Model.SmtLineSchedules)
+                    {
+                        <tr>
+                            <td class="fw-bold text-center sticky-col">@line.Key</td>
+                            @foreach (var date in displayDates)
+                            {
+                                <td class="p-1 align-top" style="min-width: 210px; height: 160px; background-color: #fcfcfc; border-right: 1px dashed #ddd;">
+                                    @{
+                                        var jobs = line.Value.Where(j => j.DatePlan.Date == date.Date).OrderBy(j => j.ActualStartDate);
+                                    }
+                                    @foreach (var job in jobs)
+                                    {
+                                        bool isFirstDay = date.Date == job.ActualStartDate.Date;
+                                        bool isLastDay = date.Date == job.FinishDate.Date;
+                                        bool isDelayed = job.Remarks == "DELAYED_PUSH";
+                                        bool isCompleted = job.RemainingQuantity <= 0;
+                                        bool isDoubleSide = job.SideType.Contains("2-Sides");
+
+                                        <div class="card mb-2 shadow-sm border-0 @(!isFirstDay ? "opacity-75" : "")"
+                                             onclick="openEditSchedule(@job.Id)"
+                                             style="border-left: 4px solid @(isCompleted ? "#0d6efd" : (isDelayed ? "#fd7e14" : "#198754")) !important;
+                                             background-color: @(isCompleted ? "#e9ecef" : (isDelayed ? "#fff3cd" : "#ffffff")); cursor: pointer;"
+                                             data-bs-toggle="tooltip" data-bs-html="true" data-bs-custom-class="custom-tooltip"
+                                             title="<div class='text-start'>
+                                            <strong>PO:</strong> @job.ProdOrderNo<br/>
+                                            <strong>Side Type:</strong> @job.SideType<br/>
+                                            @if (isDoubleSide)
+                                            {
+                                                    <span><strong>Breakdown:</strong> T:@job.TopOutput.ToString("N0") | B:@job.BotOutput.ToString("N0")</span>
+
+                                                    <br/>
+                                            }
+                                            <strong>Remarks:</strong> @(string.IsNullOrEmpty(job.Remarks) ? "-" : job.Remarks)<br/>
+                                            <strong>Plan Start:</strong> @job.ActualStartDate.ToString("dd MMM HH:mm")<br/>
+                                            <strong>Est. Selesai:</strong> @job.FinishDate.ToString("dd MMM HH:mm")<br/>
+                                            <strong>Status:</strong> @(isCompleted ? "COMPLETED" : "RUNNING")
+                                            </div>">
+
+                                            <div class="card-body p-2">
+                                                <div class="d-flex justify-content-between align-items-start mb-1">
+                                                    @if (isCompleted)
+                                                    {
+                                                            <div class="x-small text-success fw-bold"><i class="bi bi-check-circle-fill"></i> Completed</div>
+                                                    }
+                                                    else if (isDelayed)
+                                                    {
+                                                            <div class="x-small text-danger fw-bold"><i class="bi bi-clock-history"></i> Delayed</div>
+                                                    }
+                                                    else if (!isFirstDay)
+                                                    {
+                                                            <div class="x-small text-primary fw-bold"><i class="bi bi-arrow-right-short"></i> Cont.</div>
+                                                    }
+                                                    else
+                                                    {
+                                                            <div class="x-small text-muted fw-bold">Active</div>
+                                                    }
+
+                                                    <span class="badge @(isDoubleSide ? "bg-info text-dark" : "bg-light text-muted border")" style="font-size:0.55rem; padding: 2px 4px;">
+                                                        <i class="bi bi-layers-half"></i> @job.SideType
+                                                    </span>
+                                                </div>
+
+                                                <div class="fw-bold text-primary text-truncate" title="@job.CustomerNo">@job.CustomerNo</div>
+                                                <div class="fw-bold small text-truncate">@job.ItemNo</div>
+
+                                                @if (isDoubleSide)
+                                                {
+                                                        <div class="d-flex justify-content-between bg-light rounded px-1 mt-1 border" style="font-size: 0.6rem; color: #555;">
+                                                            <span>T: <strong>@job.TopOutput.ToString("N0")</strong></span>
+                                                            <span>B: <strong>@job.BotOutput.ToString("N0")</strong></span>
+                                                        </div>
+                                                }
+
+                                                <div class="p-1 mt-1 bg-light border-start border-warning border-2 x-small text-dark text-truncate"
+                                                     style="background-color: rgba(255, 193, 7, 0.05) !important;"
+                                                     title="@job.Remarks">
+                                                    <i class="bi bi-chat-left-text me-1"></i> @(string.IsNullOrEmpty(job.Remarks) ? "-" : job.Remarks)
+                                                </div>
+
+                                                <div class="d-flex justify-content-between x-small mt-1">
+                                                    <span>RWO: <strong>@job.ProdOrderNo</strong></span>
+                                                    @if (isFirstDay)
+                                                    {
+                                                            <span class="badge @(isDelayed ? "bg-danger" : "bg-dark")">@job.ActualStartDate.ToString("HH:mm")</span>
+                                                    }
+                                                    else if (isLastDay)
+                                                    {
+                                                            <span class="badge bg-info text-dark">Finish</span>
+                                                    }
+                                                </div>
+
+                                                <div class="progress mt-2" style="height: 4px;">
+                                                    @{
+                                                            double progress = job.Quantity > 0 ? (double)((job.FinishedQuantity / job.Quantity) * 100) : 0;
+                                                            progress = Math.Clamp(progress, 0, 100);
+                                                    }
+                                                    <div class="progress-bar @(isCompleted ? "bg-success" : "bg-primary")" role="progressbar" style="width: @progress.ToString("0")%"></div>
+                                                </div>
+
+                                                <div class="mt-2 p-1 bg-light border rounded text-center shadow-sm" style="font-size: 0.65rem;">
+                                                    <div class="text-muted small" style="font-size: 0.6rem;">Est. Selesai:</div>
+                                                    <div class="fw-bold text-danger">
+                                                        <i class="bi bi-flag-fill"></i> @job.FinishDate.ToString("dd/MM HH:mm")
+                                                    </div>
+                                                </div>
+
+                                                <div class="d-flex justify-content-between mt-1 pt-1 border-top" style="font-size: 0.65rem;">
+                                                    <span class="text-muted">Bal:
+                                                        <strong class="@(isCompleted ? "text-success" : "text-danger")"
+                                                                title="@(isDoubleSide ? "Formula: TotalQty - ((Top + Bot) / 2)" : "Single Side Production")">
+                                                            @job.RemainingQuantity.ToString("N0")
+                                                        </strong>
+                                                    </span>
+                                                    <span class="text-dark">Sisa: <strong>@job.TotalHours.ToString("N1")H</strong></span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+        <span class="fw-bold"><i class="bi bi-list-task me-2"></i> Daftar Produksi Plan (Master)</span>
+        <button type="button" class="btn btn-sm btn-outline-light" onclick="resetExcelFilters()">
+            <i class="bi bi-arrow-counterclockwise"></i> Reset Filters
+        </button>
+    </div>
+    <div class="card-body p-0">
+        <div class="master-plan-container">
+            <table class="table table-striped table-hover table-sm table-bordered align-middle mb-0" id="masterPlanTable">
+                <thead class="table-dark">
+                    <tr>
+                        <th data-column-index="0">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span>Aksi</span>
+                                <div class="dropdown">
+                                    <i class="bi bi-funnel-fill filter-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside"></i>
+                                    <div class="dropdown-menu filter-dropdown-menu shadow">
+                                        <div class="filter-options-container" id="filter-container-0"></div>
+                                        <div class="d-flex justify-content-between p-2 border-top bg-light">
+                                            <button class="btn btn-xs btn-primary apply-filter-btn">Apply</button>
+                                            <button class="btn btn-xs btn-light clear-filter-btn">Clear</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </th>
+                        @{
+                            var headers = new[] {
+                                new { Title = "Status", Col = 1 },
+                                new { Title = "Starting Date", Col = 2 },
+                                new { Title = "Prod Order No", Col = 3 },
+                                new { Title = "Item No", Col = 4 },
+                                new { Title = "Customer No", Col = 5 },
+                                new { Title = "Plan Qty", Col = 6 },
+                                new { Title = "Finished Qty", Col = 7 },
+                                new { Title = "Remaining Qty", Col = 8 }
+                            };
+                        }
+                        @foreach (var h in headers)
+                        {
+                            <th data-column-index="@h.Col">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span>@h.Title</span>
+                                    <div class="dropdown">
+                                        <i class="bi bi-funnel-fill filter-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside"></i>
+                                        <div class="dropdown-menu filter-dropdown-menu shadow">
+                                            @if(h.Col == 2) {
+                                                <div class="p-2 border-bottom">
+                                                    <button class="btn btn-xs btn-outline-dark w-100 mb-1" onclick="sortMasterTableByDate(true)">
+                                                        <i class="bi bi-sort-numeric-down"></i> Oldest to Newest
+                                                    </button>
+                                                </div>
+                                            }
+                                            <input type="text" class="form-control form-control-sm filter-search-input m-2" style="width: calc(100% - 1rem);" placeholder="Search...">
+                                            <div class="filter-options-container" id="filter-container-@h.Col"></div>
+                                            <div class="d-flex justify-content-between p-2 border-top bg-light">
+                                                <button class="btn btn-xs btn-primary apply-filter-btn">Apply</button>
+                                                <button class="btn btn-xs btn-light clear-filter-btn">Clear</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var item in Model.ProductionPlans)
+                    {
+                        <tr>
+                            <td class="text-center">
+                                @if (ViewBag.IsLatestBatch == true && item.RemainingQuantity > 0)
+                                {
+                                    <button class="btn btn-xs btn-success py-0 px-2" onclick="openPlanningWithId(@item.Id)">Plan</button>
+                                }
+                                else { <span class="badge bg-light text-dark border">@(item.RemainingQuantity <= 0 ? "Done" : "View")</span> }
+                            </td>
+                            <td>@item.Status</td>
+                            <td>@(item.StartingDate?.ToString("dd-MMM-yyyy") ?? "-")</td>
+                            <td class="fw-bold text-primary">@item.ProdOrderNo</td>
+                            <td>@item.ItemNo</td>
+                            <td>@item.CustomerNo</td>
+                            <td class="text-end">@item.Quantity.ToString("N0")</td>
+                            <td class="text-end">@item.FinishedQuantity.ToString("N0")</td>
+                            <td class="text-end fw-bold">@item.RemainingQuantity.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="planningModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Proses Perencanaan Produksi</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="planningModalBody">
+                 <div id="step1">
+                    <div class="mb-3">
+                        <label class="form-label">Pilih Prod. Order No. / Item No.</label>
+                        <select class="form-select" id="combinedDropdown">
+                            <option value="">-- Cari --</option>
+                        </select>
+                    </div>
+                    <button type="button" class="btn btn-primary w-100" id="btnNextStep" disabled>Lanjutkan</button>
+                    <p class="text-danger mt-2" id="step1Error" style="display:none;"></p>
+                </div>
+                <div id="step2" style="display:none;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/css/select2.min.css" rel="stylesheet" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/js/select2.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <script>
+
+        var selectedPlanId = 0;
+        const shortageKey = 'shortageAlertShown_@User.Identity?.Name';
+        function getUphValue() {
+            return parseFloat($('#UphValueHidden').val()) || 0;
+        }
+        function calculateCurrentInputQuantity() {
+            var total = 0;
+            if ($('#PlanningType').val() === 'Partial') {
+                $('#partialInputsContainer .partial-qty-input').each(function() {
+                    var val = parseFloat($(this).val());
+                    if (!isNaN(val)) total += val;
+                });
+            } else {
+                total = parseFloat($('#PlannedQuantity').val()) || 0;
+            }
+            return parseFloat(total.toFixed(2));
+        }
+
+        function refreshPlanningLogic() {
+            var uphAverage = getUphValue();
+            var initialDbQty = parseFloat($('#InitialRemainingQtyHidden').val()) || 0;
+
+            var plannedQty = calculateCurrentInputQuantity();
+            var balance = initialDbQty - plannedQty;
+
+            $('#balanceResult span').text(balance.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }));
+
+            if ($('#PlanningType').val() === 'Full') {
+                $('#singlePlannedQuantity').show();
+                $('#multiplePartialDetails').hide();
+                if ($('#PlannedQuantity').val() == "") {
+                    $('#PlannedQuantity').val(initialDbQty);
+                    plannedQty = initialDbQty;
+                }
+            } else {
+                $('#singlePlannedQuantity').hide();
+                $('#multiplePartialDetails').show();
+            }
+            var totalHours = (uphAverage > 0) ? (plannedQty / uphAverage) : 0;
+
+            var startDateVal = $('#SuggestedStartDate').val();
+            var startTimeVal = $('#StartTime').val();
+
+            if (startDateVal && startTimeVal && totalHours > 0) {
+                var startDateTime = new Date(startDateVal + 'T' + startTimeVal);
+                if (!isNaN(startDateTime.getTime())) {
+                    var finishDateTime = calculateFinishWithRules(startDateTime, totalHours);
+                    var options = { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' };
+                    $('#finishDateTimeText').text(finishDateTime.toLocaleDateString('id-ID', options));
+                    $('#finishEstimationDisplay').fadeIn();
+                }
+            } else {
+                $('#finishEstimationDisplay').hide();
+            }
+            if (uphAverage <= 0) {
+                $('#calculatedTotalHours').html("<span class='text-danger fw-bold'><i class='bi bi-exclamation-circle'></i> Masukkan UPH!</span>");
+            } else {
+                $('#calculatedTotalHours').html(totalHours.toFixed(2) + " Hour(s)");
+            }
+            var $btnSave = $('#savePlanningForm button[type="submit"]');
+            if (balance < -0.01 || plannedQty <= 0 || uphAverage <= 0) {
+                $('#balanceResult').removeClass('alert-success').addClass('alert-danger');
+                $btnSave.prop('disabled', true);
+            } else {
+                $('#balanceResult').removeClass('alert-danger').addClass('alert-success');
+                $btnSave.prop('disabled', false);
+            }
+        }
+
+        function calculateFinishWithRules(startDT, hours) {
+            let current = new Date(startDT);
+            let remaining = parseFloat(hours);
+            let safetyCounter = 0;
+
+            while (remaining > 0 && safetyCounter < 1000) {
+                safetyCounter++;
+                let day = current.getDay();
+                let hour = current.getHours();
+
+                if (day === 0) {
+                    current.setDate(current.getDate() + 1);
+                    current.setHours(7, 0, 0, 0);
+                    continue;
+                }
+
+                if (day === 6 && hour >= 23) {
+                    current.setDate(current.getDate() + 2);
+                    current.setHours(7, 0, 0, 0);
+                    continue;
+                }
+
+                let endOfWorkDay = new Date(current);
+                if (day === 6) {
+                    endOfWorkDay.setHours(23, 0, 0, 0);
+                } else {
+
+                    endOfWorkDay.setDate(endOfWorkDay.getDate() + 1);
+                    endOfWorkDay.setHours(7, 0, 0, 0);
+                }
+
+                let availableMs = endOfWorkDay - current;
+                let availableHours = availableMs / (1000 * 60 * 60);
+
+                if (remaining <= availableHours) {
+                    current = new Date(current.getTime() + (remaining * 60 * 60 * 1000));
+                    remaining = 0;
+                } else {
+                    remaining -= availableHours;
+                    current = endOfWorkDay;
+                }
+            }
+            return current;
+        }
+
+        function reinitTooltips() {
+            $('[data-bs-toggle="tooltip"]').tooltip('dispose');
+            var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
+            tooltipTriggerList.map(function (tooltipTriggerEl) {
+                return new bootstrap.Tooltip(tooltipTriggerEl)
+            });
+        }
+
+        $(document).ready(function () {
+             $(".column-filter").on("keyup change", function() {
+                    filterMasterTable();
+                });
+            const scrollPos = sessionStorage.getItem('productionScrollPos');
+            if (scrollPos) {
+                window.scrollTo(0, parseInt(scrollPos));
+                sessionStorage.removeItem('productionScrollPos');
+            }
+            $('form').on('submit', function() {
+                sessionStorage.setItem('productionScrollPos', window.scrollY);
+            });
+
+            $('select[onchange="this.form.submit()"]').on('change', function() {
+                sessionStorage.setItem('productionScrollPos', window.scrollY);
+            });
+            $('.select2-history').select2({ theme: "bootstrap-5", width: '100%' });
+            loadShortageAlerts();
+            reinitTooltips();
+            initExcelFilterSystem();
+
+            $(document).on('change', '#PlanningType', refreshPlanningLogic);
+            $(document).on('input', '#PlannedQuantity, .partial-qty-input', refreshPlanningLogic);
+
+            $('#planningModal').on('hidden.bs.modal', function () {
+                $('.tooltip').remove();
+            });
+            setTimeout(function () {
+                var isModalOpen = $('#planningModal').hasClass('show') || $('.modal-backdrop').length > 0;
+
+                if (!isModalOpen) {
+                    location.reload();
+                } else {
+                    console.log("Reload ditunda karena user sedang mengisi data planning...");
+                    setInterval(function() {
+                        if (!$('#planningModal').hasClass('show')) {
+                            location.reload();
+                        }
+                    }, 30000);
+                }
+            }, 120000);
+        });
+        function initExcelFilterSystem() {
+            const table = $('#masterPlanTable');
+            if (table.length === 0) return;
+
+            for (let i = 0; i <= 8; i++) {
+                const container = $(`#filter-container-${i}`);
+                if (container.length === 0) continue;
+
+                const uniqueValues = new Set();
+
+                table.find('tbody tr').each(function() {
+                    let val = "";
+                    if (i === 0) {
+                        val = $(this).find('td:nth-child(1)').find('button, span').text().trim();
+                    } else {
+                        val = $(this).find(`td:nth-child(${i + 1})`).text().trim();
+                    }
+                    if (val) uniqueValues.add(val);
+                });
+
+                container.empty().append(`
+                    <div class="form-check border-bottom mb-2 pb-1">
+                        <input class="form-check-input select-all-check" type="checkbox" checked>
+                        <label class="form-check-label fw-bold">Select All</label>
+                    </div>
+                `);
+
+                let sortedValues = Array.from(uniqueValues).sort((a, b) => {
+                    if (i === 2) return new Date(a) - new Date(b);
+                    return a.localeCompare(b);
+                });
+
+                if (i === 2) {
+                    let tree = {};
+                    sortedValues.forEach(val => {
+                        let d = new Date(val);
+                        if (isNaN(d.getTime())) return;
+                        let y = d.getFullYear();
+                        let m = d.toLocaleString('en-US', { month: 'long' });
+
+                        if (!tree[y]) tree[y] = {};
+                        if (!tree[y][m]) tree[y][m] = [];
+                        tree[y][m].push(val);
+                    });
+
+                    Object.keys(tree).sort((a, b) => a - b).forEach(year => {
+                        let yearHtml = `
+                        <div class="year-node mb-1">
+                            <i class="bi bi-plus-square tree-toggle me-1 text-primary" style="cursor:pointer;"></i>
+                            <input class="form-check-input filter-check year-check" type="checkbox" value="${year}" checked>
+                            <label class="fw-bold small">${year}</label>
+                            <div class="month-group hidden-node ms-3 border-start ps-2">`;
+
+                        Object.keys(tree[year]).forEach(month => {
+                            yearHtml += `
+                                <div class="month-node">
+                                    <i class="bi bi-plus-square tree-toggle me-1 text-secondary" style="cursor:pointer;"></i>
+                                    <input class="form-check-input filter-check month-check" type="checkbox" value="${month}" checked>
+                                    <label class="small">${month}</label>
+                                    <div class="date-group hidden-node ms-3 border-start ps-2">`;
+
+                            tree[year][month].forEach(date => {
+                                yearHtml += `
+                                        <div class="date-node">
+                                            <input class="form-check-input filter-check single-filter-check date-check" type="checkbox" value="${date}" checked>
+                                            <label class="small">${date}</label>
+                                        </div>`;
+                            });
+                            yearHtml += `</div></div>`;
+                        });
+                        yearHtml += `</div></div>`;
+                        container.append(yearHtml);
+                    });
+                } else {
+                    sortedValues.forEach(val => {
+                        container.append(`
+                            <div class="form-check option-item">
+                                <input class="form-check-input filter-check single-filter-check" type="checkbox" value="${val}" checked>
+                                <label class="form-check-label small">${val}</label>
+                            </div>
+                        `);
+                    });
+                }
+            }
+
+            $(document).off('click', '.tree-toggle').on('click', '.tree-toggle', function() {
+                $(this).siblings('div').toggle();
+                $(this).toggleClass('bi-plus-square bi-dash-square');
+            });
+
+            $(document).off('change', '.select-all-check').on('change', '.select-all-check', function() {
+                const isChecked = $(this).is(':checked');
+                $(this).closest('.filter-dropdown-menu').find('.filter-check').prop('checked', isChecked);
+            });
+
+            $(document).off('change', '.filter-check').on('change', '.filter-check', function() {
+                const $this = $(this);
+                const isChecked = $this.is(':checked');
+
+                if ($this.hasClass('year-check') || $this.hasClass('month-check')) {
+                    $this.closest('div').find('.filter-check').prop('checked', isChecked);
+                }
+
+                const container = $this.closest('.filter-options-container');
+                const total = container.find('.filter-check').length;
+                const checked = container.find('.filter-check:checked').length;
+                container.closest('.filter-dropdown-menu').find('.select-all-check').prop('checked', total === checked);
+            });
+
+            $('.apply-filter-btn').off('click').on('click', function(e) {
+                e.preventDefault();
+                executeFiltering();
+                $(this).closest('.dropdown').find('.filter-btn').dropdown('hide');
+            });
+
+            $('.clear-filter-btn').off('click').on('click', function(e) {
+                e.preventDefault();
+                const menu = $(this).closest('.filter-dropdown-menu');
+                menu.find('input[type="checkbox"]').prop('checked', true);
+                executeFiltering();
+                $(this).closest('.dropdown').find('.filter-btn').dropdown('hide');
+            });
+
+            $('.filter-search-input').on('keyup', function() {
+                const val = $(this).val().toLowerCase();
+                $(this).next('.filter-options-container').find('.option-item, .year-node').each(function() {
+                    $(this).toggle($(this).text().toLowerCase().includes(val));
+                });
+            });
+        }
+
+        function executeFiltering() {
+            const rows = $('#masterPlanTable tbody tr');
+            const filters = {};
+
+            for (let i = 0; i <= 8; i++) {
+                const selected = [];
+
+                $(`#filter-container-${i} .single-filter-check:checked`).each(function() {
+                    selected.push($(this).val());
+                });
+                filters[i] = selected;
+
+                const totalItems = $(`#filter-container-${i} .single-filter-check`).length;
+                $(`th[data-column-index="${i}"] .filter-btn`).toggleClass('active', selected.length < totalItems);
+            }
+
+            rows.each(function() {
+                let showRow = true;
+                for (let i = 0; i <= 8; i++) {
+                    let cellValue = "";
+                    if (i === 0) {
+                        cellValue = $(this).find(`td:nth-child(1)`).find('button, span').text().trim();
+                    } else {
+                        cellValue = $(this).find(`td:nth-child(${i + 1})`).text().trim();
+                    }
+
+                    if (filters[i] && !filters[i].includes(cellValue)) {
+                        showRow = false;
+                        break;
+                    }
+                }
+                $(this).toggle(showRow);
+            });
+        }
+
+        function sortMasterTableByDate(oldestToNewest) {
+            const table = $('#masterPlanTable');
+            const rows = table.find('tbody tr').get();
+
+            rows.sort(function(a, b) {
+                const dateA = new Date($(a).find('td:nth-child(3)').text().trim());
+                const dateB = new Date($(b).find('td:nth-child(3)').text().trim());
+                return oldestToNewest ? dateA - dateB : dateB - dateA;
+            });
+
+            $.each(rows, function(index, row) {
+                table.children('tbody').append(row);
+            });
+        }
+
+        function resetExcelFilters() {
+            $('#masterPlanTable input[type="checkbox"]').prop('checked', true);
+            $('.filter-btn').removeClass('active');
+            $('#masterPlanTable tbody tr').show();
+        }
+        function filterMasterTable() {
+            var filters = {};
+            $(".column-filter").each(function() {
+                var val = $(this).val().toLowerCase();
+                if (val) {
+                    filters[$(this).data("col")] = val;
+                }
+            });
+
+            $("#masterPlanTable tbody tr").each(function() {
+                var row = $(this);
+                var showRow = true;
+
+                $.each(filters, function(colIndex, filterValue) {
+                    var cellText = row.find("td").eq(colIndex).text().toLowerCase();
+                    if (cellText.indexOf(filterValue) === -1) {
+                        showRow = false;
+                        return false;
+                    }
+                });
+                row.toggle(showRow);
+            });
+        }
+        function resetAllFilters() {
+            $(".column-filter").val("");
+            $("#masterPlanTable tbody tr").show();
+        }
+
+        $('#btnNextStep').on('click', function () {
+            if (selectedPlanId > 0) {
+                $('#step1Error').hide();
+                $('#step2').html('<div class="text-center p-5"><div class="spinner-border text-primary"></div><p class="mt-2">Calculating UPH & Last Schedule...</p></div>').show();
+                $('#step1').hide();
+
+                $.ajax({
+                    url: '@Url.Action("GetPlanningDetails", "Production")',
+                    type: 'GET',
+                    data: { id: selectedPlanId },
+                    success: function (response) {
+                        if (response && response.error) {
+                            $('#step1Error').html('<i class="bi bi-x-circle"></i> ' + response.message).show();
+                            $('#step1').show();
+                            $('#step2').hide().empty();
+                        } else {
+                            $('#step2').html(response);
+
+                            setTimeout(function() {
+                                refreshPlanningLogic();
+                                if (typeof attachKittingDateListener === 'function') attachKittingDateListener();
+                            }, 200);
+                        }
+                    },
+                    error: function() {
+                        alert("Gagal memuat detail planning.");
+                        $('#step1').show();
+                        $('#step2').hide();
+                    }
+                });
+            }
+        });
+
+        function openPlanningWithId(id) {
+
+            if (id === undefined || id === null || id <= 0) {
+                alert("Pilih data yang valid.");
+                return;
+            }
+
+            selectedPlanId = id;
+            $('#step1').hide();
+            $('#step2').html('<div class="text-center p-5"><div class="spinner-border text-primary"></div><p>Syncing Data...</p></div>').show();
+
+            var modalEl = document.getElementById('planningModal');
+            var myModal = bootstrap.Modal.getOrCreateInstance(modalEl);
+
+            $.ajax({
+                url: '@Url.Action("GetPlanningDetails", "Production")',
+                type: 'GET',
+                data: { id: id },
+                success: function(response) {
+                    if (response.error) {
+                        alert(response.message);
+                        myModal.hide();
+                    } else {
+                        $('#step2').html(response);
+                        myModal.show();
+                        setTimeout(refreshPlanningLogic, 300);
+                    }
+                },
+                error: function(xhr) {
+                    console.error("Server Error 400/500:", xhr.status);
+                    alert("Terjadi kesalahan pada server saat mengambil data.");
+                    myModal.hide();
+                }
+            });
+        }
+        $(document).off('submit', '#savePlanningForm').on('submit', '#savePlanningForm', function (e) {
+            e.preventDefault();
+            var $form = $(this);
+            var $btn = $form.find('button[type="submit"]');
+            $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span> Saving...');
+
+            $.ajax({
+                url: $form.attr('action'),
+                type: 'POST',
+                data: $form.serialize(),
+                success: function (response) {
+                    if (response.success) {
+                        $('#planningModal').modal('hide');
+                        alert("Berhasil! Jadwal telah diperbarui.");
+                        window.location.reload();
+                    } else {
+                        alert("Error: " + response.message);
+                        $btn.prop('disabled', false).text('Save & Plan');
+                    }
+                },
+                error: function (xhr) {
+                    if (xhr.status === 400) {
+                        $('#step2').html(xhr.responseText);
+                        setTimeout(refreshPlanningLogic, 100);
+                    } else {
+                        alert("Gagal menyimpan data ke server.");
+                    }
+                    $btn.prop('disabled', false).text('Save & Plan');
+                }
+            });
+        });
+
+        $('#btnOpenPlanningModal').on('click', function () {
+            $('#step1').show();
+            $('#step2').hide().empty();
+            $('#btnNextStep').prop('disabled', true);
+            $('#step1Error').hide();
+            selectedPlanId = 0;
+
+            loadUnplannedData();
+        });
+
+        $('#combinedDropdown').on('select2:select select2:clear change', function (e) {
+            selectedPlanId = parseInt($(this).val()) || 0;
+
+            $('#btnNextStep').prop('disabled', selectedPlanId === 0);
+        });
+
+        $('#btnNextStep').on('click', function () {
+            if (selectedPlanId > 0) {
+                $('#step1Error').hide();
+
+                $('#step2').html('<div class="text-center p-5"><div class="spinner-border text-primary"></div><p class="mt-2">Memuat detail planning...</p></div>').show();
+                $('#step1').hide();
+
+                $.ajax({
+                    url: '@Url.Action("GetPlanningDetails", "Production")',
+                    type: 'GET',
+                    data: { id: selectedPlanId },
+                    success: function (response) {
+                        if (response && response.error) {
+
+                            $('#step1Error').html('<i class="bi bi-x-circle"></i> ' + response.message).show();
+                            $('#step1').show();
+                            $('#step2').hide().empty();
+                        } else {
+
+                            $('#step2').html(response);
+
+                            attachKittingDateListener();
+                        }
+                    },
+                    error: function () {
+                        $('#step1Error').text("❌ Terjadi kesalahan server.").show();
+                        $('#step1').show();
+                        $('#step2').hide().empty();
+                    }
+                });
+            }
+        });
+
+        function loadUnplannedData() {
+            $.ajax({
+                url: '@Url.Action("GetUnplannedData", "Production")',
+                type: 'GET',
+                success: function (result) {
+                    var combinedSelect = $('#combinedDropdown');
+
+                    if (combinedSelect.hasClass("select2-hidden-accessible")) {
+                        combinedSelect.select2('destroy');
+                    }
+
+                    combinedSelect.empty().append('<option value="">-- Cari Prod. Order No. atau Item No. --</option>');
+
+                    $.each(result.combinedList, function (i, item) {
+                        combinedSelect.append($('<option>', { value: item.id, text: item.text }));
+                    });
+
+                    combinedSelect.select2({
+                        dropdownParent: $('#planningModal'),
+                        placeholder: "-- Cari Prod. Order No. atau Item No. --",
+                        allowClear: true,
+                        width: '100%'
+                    });
+                },
+                error: function (xhr) {
+                    $('#step1Error').text("Gagal memuat data dropdown.").show();
+                }
+            });
+        }
+
+        function attachKittingDateListener() {
+
+            var $daysInput = $('#step2 #KittingDaysMinimal');
+            var $startDateInput = $('#step2 #SuggestedStartDate');
+            var $resultDiv = $('#kittingDateResult');
+
+            function calculateKittingDate() {
+                var days = parseInt($daysInput.val());
+                var startDateValue = $startDateInput.val();
+
+                if (!isNaN(days) && days >= 0 && startDateValue) {
+                    var startDate = new Date(startDateValue);
+                    var kittingDate = new Date(startDate);
+
+                    kittingDate.setDate(startDate.getDate() - days);
+
+                    var options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+                    var formattedDate = kittingDate.toLocaleDateString('id-ID', options);
+
+                    $resultDiv.html(
+                        `<i class="bi bi-calendar-check-fill text-success me-2"></i> Jadwal Kitting: <strong>${formattedDate}</strong>`
+                    ).removeClass('alert-warning').addClass('alert-success');
+                } else {
+                    $resultDiv.html(
+                        `<i class="bi bi-info-circle me-2"></i> Masukkan Start Date & Lead Time valid.`
+                    ).removeClass('alert-success').addClass('alert-warning');
+                }
+            }
+
+            $daysInput.on('input change', calculateKittingDate);
+            $startDateInput.on('input change', calculateKittingDate);
+
+            calculateKittingDate();
+        }
+        function openPlanningWithId(id) {
+                selectedPlanId = id;
+                $('#step1').hide();
+                $('#step2').html('<div class="text-center p-5"><div class="spinner-border text-primary"></div><p>Loading...</p></div>').show();
+
+                var myModalElement = document.getElementById('planningModal');
+                var myModal = bootstrap.Modal.getInstance(myModalElement) || new bootstrap.Modal(myModalElement);
+
+                $.get('@Url.Action("GetPlanningDetails", "Production")', { id: id }, function(response) {
+
+                    if (response.error) {
+                        alert(response.message);
+                        myModal.hide();
+                    } else {
+                        $('#step2').html(response);
+                        myModal.show();
+                        attachKittingDateListener();
+                    }
+                }).fail(function(xhr) {
+                    alert("Server error: " + xhr.statusText);
+                    myModal.hide();
+                });
+            }
+        function openEditSchedule(scheduleId) {
+            $('#step1').hide();
+            $('#step2').html('<div class="text-center p-5"><div class="spinner-border text-primary"></div><p>Loading Schedule Data...</p></div>').show();
+
+            var modalEl = document.getElementById('planningModal');
+            var myModal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            myModal.show();
+
+            $.ajax({
+                url: '@Url.Action("EditSchedule", "Production")',
+                type: 'GET',
+                data: { id: scheduleId },
+                success: function (html) {
+                    $('#step2').html(html);
+
+                    setTimeout(function() {
+                        attachKittingDateListener();
+                        refreshPlanningLogic();
+                    }, 200);
+                },
+                error: function () {
+                    alert("Gagal mengambil data jadwal.");
+                    myModal.hide();
+                }
+            });
+        }
+                function confirmDeleteSchedule(id) {
+            if (confirm("Apakah Anda yakin ingin menghapus jadwal ini? Kuantitas akan dikembalikan ke sisa balance master plan.")) {
+
+                const btnDelete = event.target.closest('button');
+                const originalHtml = btnDelete.innerHTML;
+                btnDelete.disabled = true;
+                btnDelete.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Deleting...';
+
+                $.ajax({
+                    url: '@Url.Action("DeleteSchedule", "Production")',
+                    type: 'POST',
+                    data: { id: id },
+                    success: function (response) {
+                        if (response.success) {
+                            $('#planningModal').modal('hide');
+                            alert("Jadwal berhasil dihapus.");
+                            location.reload();
+                        } else {
+                            alert("Gagal: " + response.message);
+                            btnDelete.disabled = false;
+                            btnDelete.innerHTML = originalHtml;
+                        }
+                    },
+                    error: function () {
+                        alert("Terjadi kesalahan sistem.");
+                        btnDelete.disabled = false;
+                        btnDelete.innerHTML = originalHtml;
+                    }
+                });
+            }
+        }
+
+        function loadShortageAlerts() {
+            var container = $('#shortageAlertContainer');
+            if (container.length === 0) return;
+
+            $.ajax({
+                url: '@Url.Action("GetShortageAlerts", "Production")',
+                type: 'GET',
+                success: function (alerts) {
+                    container.empty();
+
+                    if (alerts && alerts.length > 0) {
+
+                        let cardHtml = `
+                            <div class="mb-4">
+                                <h5 class="text-danger fw-bold small uppercase"><i class="bi bi-exclamation-octagon-fill"></i> Critical Shortage Alerts (H-1 Production)</h5>
+                        `;
+
+                        alerts.forEach(function(alert) {
+
+                            let shortageData = btoa(JSON.stringify(alert));
+
+                            cardHtml += `
+                                <div class="card border-start border-danger border-4 shadow-sm mb-2 shortage-interactive-card"
+                                     style="cursor:pointer; transition: 0.2s;"
+                                     onclick="handleShortageClick('${shortageData}')">
+                                    <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+                                        <div>
+                                            <span class="badge bg-danger">SHORTAGE</span>
+                                            <span class="ms-2 fw-bold text-dark">WO: ${alert.ProdOrderNo}</span>
+                                            <span class="ms-2 text-muted small">| Project: ${alert.ItemNo}</span>
+                                        </div>
+                                        <div class="text-danger fw-bold small">
+                                            ${alert.ShortageDetails.length} Components Missing <i class="bi bi-chevron-right ms-1"></i>
+                                        </div>
+                                    </div>
+                                </div>
+                            `;
+                        });
+
+                        cardHtml += `</div>`;
+                        container.html(cardHtml);
+
+                        if (!sessionStorage.getItem(shortageKey)) {
+
+                            handleShortageClick(btoa(JSON.stringify(alerts[0])), true);
+                            sessionStorage.setItem(shortageKey, 'true');
+                        }
+                    }
+                },
+                error: function () { console.warn("Gagal memuat shortage alerts."); }
+            });
+        }
+
+        function handleShortageClick(encodedData, isAutoPopup = false) {
+            try {
+                const jsonString = decodeURIComponent(escape(atob(encodedData)));
+                const data = JSON.parse(jsonString);
+                if (!data || !data.ShortageDetails) {
+                    console.error("Data shortage tidak valid atau kosong.");
+                    return;
+                }
+
+                let tableRows = '';
+                data.ShortageDetails.forEach(s => {
+                    const required = Number(s.TotalRequiredQty || 0).toLocaleString();
+                    const stock = Number(s.AvailableStock || 0).toLocaleString();
+                    const shortage = Number(s.ShortageQty || 0).toLocaleString();
+
+                    tableRows += `
+                        <tr>
+                            <td class="small fw-bold">${s.ComponentName || '-'}</td>
+                            <td class="small"><code>${s.MPN || '-'}</code></td>
+                            <td class="text-center bg-light">${required}</td>
+                            <td class="text-center">${stock}</td>
+                            <td class="text-center text-danger fw-bold">${shortage}</td>
+                        </tr>`;
+                });
+
+                const modalHtml = `
+                    <div class="modal fade" id="shortageDetailPopup" tabindex="-1" aria-hidden="true">
+                        <div class="modal-dialog modal-lg modal-dialog-centered">
+                            <div class="modal-content border-0 shadow-lg">
+                                <div class="modal-header bg-danger text-white">
+                                    <h5 class="modal-title">
+                                        <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                                        ${isAutoPopup ? '<span class="badge bg-white text-danger me-2">AUTO-ALERT</span>' : ''}
+                                        Shortage Detail - ${data.ProdOrderNo || 'Unknown WO'}
+                                    </h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div class="alert alert-warning py-2 small mb-3 border-0 shadow-sm">
+                                        <i class="bi bi-info-circle-fill me-2"></i>
+                                        Komponen di bawah ini harus dipenuhi untuk mendukung target
+                                        <strong>${Number(data.PlannedQuantity || 0).toLocaleString()} Units</strong>.
+                                    </div>
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-bordered table-hover mb-0">
+                                            <thead class="table-dark text-center" style="font-size: 0.75rem;">
+                                                <tr>
+                                                    <th>Component Name</th>
+                                                    <th>MPN</th>
+                                                    <th>Required</th>
+                                                    <th>In-Stock</th>
+                                                    <th>Shortage</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                ${tableRows || '<tr><td colspan="5" class="text-center">No details available</td></tr>'}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                                <div class="modal-footer bg-light py-2">
+                                    <a href="/Production/KittingSchedule" class="btn btn-primary btn-sm shadow-sm">
+                                        <i class="bi bi-file-earmark-text me-1"></i> Full Kitting Report
+                                    </a>
+                                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>`;
+
+                $('#shortageDetailPopup').remove();
+                $('body').append(modalHtml);
+
+                const modalElement = document.getElementById('shortageDetailPopup');
+                const shortageModal = new bootstrap.Modal(modalElement);
+                shortageModal.show();
+
+            } catch (error) {
+                console.error("Error in handleShortageClick:", error);
+                alert("Gagal memuat detail shortage. Terjadi kesalahan pada format data.");
+            }
+        }
+    </script>
+}

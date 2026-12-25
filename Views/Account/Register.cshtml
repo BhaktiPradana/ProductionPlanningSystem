@@ -1,0 +1,116 @@
+@model ProductionPlanningSystem.Models.ViewModels.RegisterViewModel
+@{
+    ViewData["Title"] = "Register New User";
+}
+
+<style>
+    .btn-3d-primary {
+        background-color: #0d6efd;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        box-shadow: 0px 4px 0px 0px #0a58ca;
+        transition: all 0.1s;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+    }
+
+        .btn-3d-primary:hover {
+            background-color: #0b5ed7;
+            color: white;
+            transform: translateY(-1px);
+            box-shadow: 0px 5px 0px 0px #0a58ca;
+        }
+
+        .btn-3d-primary:active {
+            transform: translateY(4px);
+            box-shadow: 0px 0px 0px 0px #0a58ca;
+        }
+
+    .register-card {
+        border: none;
+        border-radius: 15px;
+    }
+
+    .register-header {
+        background-color: #f8f9fa;
+        border-bottom: 1px solid #eee;
+        border-radius: 15px 15px 0 0;
+        padding: 20px;
+    }
+</style>
+
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+
+            <div class="card shadow-lg register-card">
+                <div class="text-center register-header">
+                    <h3 class="mb-0 text-primary">@ViewData["Title"]</h3>
+                    <small class="text-muted">Create a new account for the system</small>
+                </div>
+
+                <div class="card-body p-4">
+                    <form asp-action="Register" method="post">
+                        <div asp-validation-summary="ModelOnly" class="text-danger mb-3 small"></div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-6">
+                                <div class="form-floating">
+                                    <input asp-for="EmployeeBadgeNumber" class="form-control" id="badgeInput" placeholder="Badge No" />
+                                    <label for="badgeInput">Employee Badge No.</label>
+                                    <span asp-validation-for="EmployeeBadgeNumber" class="text-danger small"></span>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-floating">
+                                    <input asp-for="FullName" class="form-control" id="nameInput" placeholder="Full Name" />
+                                    <label for="nameInput">Full Name</label>
+                                    <span asp-validation-for="FullName" class="text-danger small"></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-floating mb-3">
+                            <input asp-for="Email" class="form-control" id="emailInput" placeholder="name@company.com" />
+                            <label for="emailInput">Email Address</label>
+                            <span asp-validation-for="Email" class="text-danger small"></span>
+                        </div>
+
+                        <div class="form-floating mb-3">
+                            <input asp-for="Password" class="form-control" type="password" id="passInput" placeholder="Password" />
+                            <label for="passInput">Password</label>
+                            <span asp-validation-for="Password" class="text-danger small"></span>
+                        </div>
+
+                        <div class="form-floating mb-4">
+                            <input asp-for="ConfirmPassword" class="form-control" type="password" id="confirmPassInput" placeholder="Confirm Password" />
+                            <label for="confirmPassInput">Confirm Password</label>
+                            <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-3d-primary py-2">
+                                REGISTER ACCOUNT
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="card-footer text-center bg-white border-0 pb-4">
+                    <p class="mb-0 text-muted small">
+                        Already have an account?
+                        <a asp-action="Login" class="text-decoration-none fw-bold text-primary">Login here</a>
+                    </p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+}

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - Production Planning System</title>
+    <script type="importmap"></script>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/ProductionPlanningSystem.styles.css" asp-append-version="true" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+
+    <style>
+        html, body {
+            height: 100%;
+        }
+        .navbar-brand img {
+            height: 40px;
+            width: auto;
+            margin-right: 10px;
+        }
+
+        .navbar {
+            background-color: #ffffff;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .btn-3d {
+            transition: all 0.1s;
+            border: none;
+            position: relative;
+            top: 0;
+            font-weight: 600;
+            border-radius: 6px;
+        }
+        .btn-3d-primary {
+            background-color: #0d6efd;
+            color: white !important;
+            box-shadow: 0px 4px 0px 0px #0a58ca;
+        }
+
+            .btn-3d-primary:hover {
+                background-color: #0b5ed7;
+                transform: translateY(-1px);
+            }
+
+            .btn-3d-primary:active {
+                transform: translateY(4px);
+                box-shadow: 0px 0px 0px 0px #0a58ca;
+            }
+        .btn-3d-danger {
+            background-color: #dc3545;
+            color: white !important;
+            box-shadow: 0px 4px 0px 0px #b02a37;
+        }
+
+            .btn-3d-danger:hover {
+                background-color: #bb2d3b;
+                transform: translateY(-1px);
+            }
+
+            .btn-3d-danger:active {
+                transform: translateY(4px);
+                box-shadow: 0px 0px 0px 0px #b02a37;
+            }
+
+        .btn-3d-success {
+            background-color: #198754;
+            color: white !important;
+            box-shadow: 0px 4px 0px 0px #146c43;
+        }
+
+            .btn-3d-success:hover {
+                background-color: #157347;
+                transform: translateY(-1px);
+            }
+
+            .btn-3d-success:active {
+                transform: translateY(4px);
+                box-shadow: 0px 0px 0px 0px #146c43;
+            }
+        footer {
+            background-color: #f8f9fa;
+            font-size: 0.9rem;
+            width: 100%;
+            position: static !important;
+        }
+    </style>
+</head>
+<body class="d-flex flex-column min-vh-100">
+    <header>
+        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light border-bottom mb-3">
+            <div class="container-fluid">
+                <a class="navbar-brand d-flex align-items-center" asp-area="" asp-controller="Home" asp-action="Index">
+                    <img src="~/images/OSI_logo.png" alt="OSI Logo" />
+                    <span class="fw-bold text-dark">Production Planning System</span>
+                </a>
+
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
+                        aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <div class="navbar-collapse collapse">
+                    <ul class="navbar-nav flex-grow-1">
+                        <li class="nav-item">
+                            <a class="nav-link text-dark fw-bold" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
+                        </li>
+                    </ul>
+
+                    <ul class="navbar-nav ms-auto align-items-center">
+                        <li class="nav-item me-2">
+                            <a class="nav-link btn btn-3d btn-3d-success px-3" asp-area="" asp-controller="IctFct" asp-action="Index">
+                                <i class="bi bi-cpu"></i> ICT & FCT Tracking
+                            </a>
+                        </li>
+                        @if (User.Identity.IsAuthenticated)
+                        {
+                            <li class="nav-item me-2">
+                                <a class="nav-link btn btn-3d btn-3d-primary px-3" asp-area="" asp-controller="Production" asp-action="Index">
+                                    📋 Production Plans
+                                </a>
+                            </li>
+
+                            <li class="nav-item me-3">
+                                <a class="nav-link btn btn-3d btn-3d-danger px-3" asp-area="" asp-controller="Production" asp-action="KittingSchedule">
+                                    📦 Kitting Schedule
+                                </a>
+                            </li>
+
+                            <li class="nav-item border-start ps-3">
+                                <span class="navbar-text me-2">Hello, @User.Identity.Name</span>
+                            </li>
+
+                            <li class="nav-item">
+                                <form asp-controller="Account" asp-action="Logout" method="post" class="form-inline">
+                                    <button type="submit" class="nav-link btn btn-link text-secondary text-decoration-none">Logout</button>
+                                </form>
+                            </li>
+                        }
+                        else
+                        {
+                            <li class="nav-item me-3">
+                                <a class="nav-link btn btn-3d btn-3d-danger px-3" asp-area="" asp-controller="Production" asp-action="KittingSchedule">
+                                    📦 Kitting Schedule
+                                </a>
+                            </li>
+
+                            <li class="nav-item border-start ps-3">
+                                <a class="nav-link text-primary fw-bold" asp-area="" asp-controller="Account" asp-action="Login">Login</a>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <div class="container flex-grow-1">
+        <main role="main" class="pb-3">
+            @RenderBody()
+        </main>
+    </div>
+
+    <footer class="border-top footer text-muted mt-auto py-3">
+        <div class="container text-center">
+            &copy; 2025 - <strong>Production Planning System</strong> <br />
+            <small>Developed by Automotive Division Improvement Team</small>
+        </div>
+    </footer>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

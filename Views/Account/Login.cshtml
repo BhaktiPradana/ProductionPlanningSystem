@@ -1,0 +1,104 @@
+@model ProductionPlanningSystem.Models.ViewModels.LoginViewModel
+
+@{
+    ViewData["Title"] = "Planner Login";
+}
+
+<style>
+    .btn-3d-success {
+        background-color: #198754;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        box-shadow: 0px 4px 0px 0px #146c43;
+        transition: all 0.1s;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+    }
+
+        .btn-3d-success:hover {
+            background-color: #157347;
+            color: white;
+            transform: translateY(-1px);
+            box-shadow: 0px 5px 0px 0px #146c43;
+        }
+
+        .btn-3d-success:active {
+            transform: translateY(4px);
+            box-shadow: 0px 0px 0px 0px #146c43;
+        }
+
+    .login-card {
+        border: none;
+        border-radius: 15px;
+    }
+
+    .login-header {
+        background-color: #f8f9fa;
+        border-bottom: 1px solid #eee;
+        border-radius: 15px 15px 0 0;
+        padding: 20px;
+    }
+</style>
+
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-5 col-lg-4">
+
+            <div class="card shadow-lg login-card">
+                <div class="text-center login-header">
+                    <h3 class="mb-0 text-secondary">@ViewData["Title"]</h3>
+                    <small class="text-muted">Production Planning System</small>
+                </div>
+
+                <div class="card-body p-4">
+
+                    @if (TempData["SuccessMessage"] != null)
+                    {
+                        <div class="alert alert-success fade show" role="alert">
+                            @TempData["SuccessMessage"]
+                        </div>
+                    }
+
+                    <form asp-action="Login" method="post">
+                        <input type="hidden" name="ReturnUrl" value="@ViewData["ReturnUrl"]" />
+
+                        <div asp-validation-summary="ModelOnly" class="text-danger mb-3 small"></div>
+
+                        <div class="form-floating mb-3">
+                            <input asp-for="EmployeeBadgeNumber" class="form-control" id="badgeInput" placeholder="203512" />
+                            <label for="badgeInput">Employee Badge Number</label>
+                            <span asp-validation-for="EmployeeBadgeNumber" class="text-danger small"></span>
+                        </div>
+
+                        <div class="form-floating mb-4">
+                            <input asp-for="Password" class="form-control" type="password" id="passwordInput" placeholder="Password" />
+                            <label for="passwordInput">Password</label>
+                            <span asp-validation-for="Password" class="text-danger small"></span>
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-3d-success py-2">
+                                SIGN IN
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="card-footer text-center bg-white border-0 pb-4">
+                    <p class="mb-0 text-muted small">
+                        Don't have an account?
+                        <a asp-action="Register" class="text-decoration-none fw-bold text-success">Register here</a>
+                    </p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+}

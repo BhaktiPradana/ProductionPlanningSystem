@@ -1,0 +1,360 @@
+@model IEnumerable<ProductionPlanningSystem.Models.ViewModels.KittingScheduleItem>
+@{
+    ViewData["Title"] = "Production Kitting Schedule List";
+    var today = DateTime.Today.Date;
+}
+
+<style>
+
+    .schedule-card {
+        border: none;
+        border-radius: 12px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        overflow: hidden;
+    }
+
+    .schedule-header {
+        background-color: #fff;
+        padding: 20px;
+        border-bottom: 1px solid #eee;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .btn-3d {
+        transition: all 0.1s;
+        border: none;
+        border-radius: 5px;
+        color: white;
+    }
+
+    .btn-3d-info {
+        background-color: #0dcaf0;
+        box-shadow: 0px 4px 0px 0px #0aa2c0;
+        color: #000;
+    }
+
+        .btn-3d-info:hover {
+            background-color: #3dd5f3;
+            transform: translateY(-1px);
+        }
+
+    .btn-3d-danger {
+        background-color: #dc3545;
+        box-shadow: 0px 4px 0px 0px #b02a37;
+    }
+
+        .btn-3d-danger:hover {
+            background-color: #bb2d3b;
+            transform: translateY(-1px);
+        }
+
+    .btn-3d:active {
+        transform: translateY(4px);
+        box-shadow: none;
+    }
+
+    .table thead th {
+        background-color: #212529;
+        color: white;
+        text-transform: uppercase;
+        font-size: 0.85rem;
+        vertical-align: middle;
+    }
+
+    .badge-clickable {
+        cursor: pointer;
+        border: none;
+        padding: 0.5em 0.8em;
+        transition: transform 0.2s;
+    }
+
+        .badge-clickable:hover {
+            transform: scale(1.05);
+            opacity: 0.9;
+        }
+
+    .status-unregistered {
+        background-color: #6f42c1 !important;
+        color: white;
+    }
+</style>
+
+<div class="container-fluid mt-3">
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i> @TempData["SuccessMessage"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
+
+    <div class="card schedule-card">
+        <div class="schedule-header">
+            <h3 class="mb-0 fw-bold text-dark">📦 @ViewData["Title"]</h3>
+            <div class="text-muted small">Periode: @today.ToString("dd MMM yyyy")</div>
+        </div>
+
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>RWO (PO No.)</th>
+                            <th>Project No. (Item)</th>
+                            <th class="text-center">Qty Plan</th>
+                            <th>Kitting Due</th>
+                            <th>Start Prod</th>
+                            <th class="text-center">Kitting Status</th>
+                            <th>Remarks</th>
+                            <th class="text-center">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model)
+                        {
+                            string rowClass = "";
+                            string badgeClass = "bg-secondary";
+
+                            if (item.ActualKittingStatus.Contains("Shortage"))
+                            {
+                                rowClass = "table-danger";
+                                badgeClass = "bg-danger";
+                            }
+                            else if (item.ActualKittingStatus.Contains("Unregistered"))
+                            {
+                                badgeClass = "status-unregistered";
+                            }
+                            else if (item.ActualKittingStatus == "Full Kit")
+                            {
+                                badgeClass = "bg-success";
+                                if (item.KittingScheduleDate.Date <= today) { rowClass = "table-warning"; }
+                            }
+
+                            <tr class="@rowClass align-middle">
+                                <td class="fw-bold">@item.ProdOrderNo</td>
+                                <td>@item.ItemNo</td>
+                                <td class="text-center">@item.Quantity.ToString("N0")</td>
+                                <td>
+                                    <span class="fw-bold">@item.KittingScheduleDate.ToString("dd/MM/yyyy")</span>
+                                    @if (item.KittingScheduleDate.Date < today && item.ActualKittingStatus != "Full Kit")
+                                    {
+                                        <span class="badge bg-danger ms-1 animate__animated animate__flash animate__infinite">LATE</span>
+                                    }
+                                </td>
+                                <td>@item.StartDate.ToString("dd/MM/yyyy")</td>
+                                <td class="text-center">
+                                    @if (item.Shortages != null && item.Shortages.Any())
+                                    {
+                                        <button type="button"
+                                                class="badge @badgeClass badge-clickable shadow-sm"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#shortageModal"
+                                                data-prodorder="@item.ProdOrderNo"
+                                                data-itemno="@item.ItemNo"
+                                                data-qtyplan="@item.Quantity.ToString("N0")"
+                                                data-shortages="@item.ShortageJson">
+                                            @item.ActualKittingStatus <i class="bi bi-search ms-1"></i>
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge @badgeClass shadow-sm">@item.ActualKittingStatus</span>
+                                    }
+                                </td>
+                                <td class="small">@item.Remarks</td>
+                                <td class="text-center">
+                                    <button onclick="openEditModal(@item.Id)" class="btn btn-sm btn-3d btn-3d-info"><i class="bi bi-pencil-square"></i></button>
+                                    <button class="btn btn-sm btn-3d btn-3d-danger btn-delete-schedule" data-schedule-id="@item.Id"><i class="bi bi-trash"></i></button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="shortageModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div id="modalHeader" class="modal-header text-white">
+                <h5 class="modal-title fw-bold"><i class="bi bi-cpu-fill me-2"></i>Kitting Shortage Analysis</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body bg-light">
+                <div class="row mb-3">
+                    <div class="col-md-4">
+                        <label class="text-muted small d-block">Production Order</label>
+                        <span id="txtModalPO" class="fw-bold fs-5"></span>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="text-muted small d-block">Item / Project No.</label>
+                        <span id="txtModalItem" class="fw-bold fs-5"></span>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="text-muted small d-block">Planned Quantity</label>
+                        <span id="txtModalQty" class="fw-bold fs-5 text-primary"></span>
+                    </div>
+                </div>
+
+                <div class="card border-0 shadow-sm">
+                    <div class="table-responsive">
+                        <table class="table table-striped align-middle mb-0">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th>Component Name</th>
+                                    <th>MPN (Manufacturer Part No)</th>
+                                    <th class="text-center">Required for Plan</th>
+                                    <th class="text-center">Inventory Stock</th>
+                                    <th class="text-center">Deficit (Shortage)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="shortageDetailTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white">
+                <p class="me-auto text-muted small"><i class="bi bi-info-circle me-1"></i>Data diambil realtime dari InventoryProduction_DB.</p>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const shortageModal = document.getElementById('shortageModal');
+            if (shortageModal) {
+                shortageModal.addEventListener('show.bs.modal', function (event) {
+                const button = event.relatedTarget;
+                const prodOrderNo = button.getAttribute('data-prodorder');
+                const itemNo = button.getAttribute('data-itemno');
+                const qtyPlan = button.getAttribute('data-qtyplan');
+                const shortagesJson = button.getAttribute('data-shortages');
+
+                let shortages = [];
+                try {
+                    shortages = JSON.parse(shortagesJson);
+                } catch (e) {
+                    console.error("Invalid Shortage Data", e);
+                }
+
+                document.getElementById('txtModalPO').textContent = prodOrderNo;
+                document.getElementById('txtModalItem').textContent = itemNo;
+                document.getElementById('txtModalQty').textContent = qtyPlan;
+
+                const tableBody = document.getElementById('shortageDetailTableBody');
+                tableBody.innerHTML = '';
+
+                if (shortages && shortages.length > 0) {
+                    const isUnregistered = shortages.some(s => s.ComponentName === "DATA TIDAK DITEMUKAN");
+
+                    if (isUnregistered) {
+                        tableBody.innerHTML = `<tr><td colspan="5" class="text-center p-4 text-primary fw-bold">
+                            <i class="bi bi-info-circle fs-3 d-block"></i>
+                            ITEM BELUM TERDAFTAR DI DATABASE INVENTORY<br>
+                            <small class="text-muted">Hubungi Engineering untuk registrasi Project Model: ${itemNo}</small>
+                        </td></tr>`;
+                    } else {
+
+                        const shortageList = shortages.filter(s => s.ShortageQty > 0);
+
+                        if(shortageList.length === 0) {
+                             tableBody.innerHTML = '<tr><td colspan="5" class="text-success text-center fw-bold p-4">Semua komponen tercukupi (Full Kit).</td></tr>';
+                        } else {
+                            shortageList.forEach(function (s) {
+                                const fmt = new Intl.NumberFormat('en-US');
+                                const row = `
+                                    <tr class="table-warning">
+                                        <td>${s.ComponentName}</td>
+                                        <td><small><code>${s.MPN}</code></small></td>
+                                        <td class="text-center">${fmt.format(s.TotalRequiredQty)}</td>
+                                        <td class="text-center">${fmt.format(s.AvailableStock)}</td>
+                                        <td class="text-center text-danger fw-bold">
+                                            <i class="bi bi-exclamation-triangle-fill"></i> ${fmt.format(s.ShortageQty)}
+                                        </td>
+                                    </tr>`;
+                                tableBody.insertAdjacentHTML('beforeend', row);
+                            });
+                        }
+                    }
+                } else {
+                    tableBody.innerHTML = '<tr><td colspan="5" class="text-success text-center fw-bold p-4">No material issues found.</td></tr>';
+                }
+            });
+            }
+        });
+
+        function openEditModal(scheduleId) {
+            const body = $('#planningModalBody');
+            body.html('<div class="text-center p-5"><div class="spinner-border text-primary" role="status"></div><p class="mt-2 text-muted">Loading schedule details...</p></div>');
+
+            $('#planningModalLabel').text('✏️ Edit Production Schedule');
+            const myModal = new bootstrap.Modal(document.getElementById('planningModal'));
+            myModal.show();
+
+            $.ajax({
+                url: '@Url.Action("EditSchedule", "Production")',
+                type: 'GET',
+                data: { id: scheduleId },
+                success: function (response) {
+                    body.html(response);
+
+                    if ($.validator && $.validator.unobtrusive) {
+                        $.validator.unobtrusive.parse("#savePlanningForm");
+                    }
+                },
+                error: function (xhr) {
+                    body.html(`<div class="alert alert-danger">Error: ${xhr.statusText}</div>`);
+                }
+            });
+        }
+
+        $(document).on('submit', '#savePlanningForm', function (e) {
+            e.preventDefault();
+            const $form = $(this);
+            const btn = $form.find('button[type="submit"]');
+
+            btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span> Saving...');
+
+            $.ajax({
+                url: $form.attr('action'),
+                type: 'POST',
+                data: $form.serialize(),
+                success: function (res) {
+                    if (res.success) {
+                        location.reload();
+                    } else {
+                        alert("Gagal menyimpan: " + res.message);
+                        btn.prop('disabled', false).text('Save Planning');
+                    }
+                },
+                error: function () {
+                    alert("Error connection to server");
+                    btn.prop('disabled', false).text('Save Planning');
+                }
+            });
+        });
+
+        $(document).on('click', '.btn-delete-schedule', function() {
+            const scheduleId = $(this).data('schedule-id');
+            if (confirm("Hapus jadwal ini? Sisa sedia di Master Plan akan dikembalikan.")) {
+                $.post('@Url.Action("DeleteSchedule", "Production")', { id: scheduleId }, function(res) {
+                    if (res.success) location.reload();
+                    else alert(res.message);
+                });
+            }
+        });
+    </script>
+}

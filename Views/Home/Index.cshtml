@@ -1,0 +1,450 @@
+@model ProductionPlanningSystem.Models.ViewModels.LiveMonitoringViewModel
+
+@{
+    ViewData["Title"] = "Monitor & Schedule Produksi";
+}
+
+<div class="text-center mb-4">
+    <h1 class="display-5 fw-bold text-primary">Dashboard Produksi SMT</h1>
+    <p class="lead text-muted" id="pageSubtitle">Monitor Live Output & Jadwal Mingguan Per Line</p>
+</div>
+
+<ul class="nav nav-tabs shadow-sm" id="mainTab" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active fw-bold px-4" id="tab-all" data-bs-toggle="tab" data-bs-target="#content-all"
+                type="button" role="tab" onclick="switchMode('LIVE', 'ALL')">
+            <i class="bi bi-broadcast"></i> SEMUA LINE (LIVE)
+        </button>
+    </li>
+    @foreach (var i in Enumerable.Range(1, 6))
+    {
+        <li class="nav-item" role="presentation">
+            <button class="nav-link fw-bold px-3" id="tab-line-@i" data-bs-toggle="tab" data-bs-target="#content-line-@i"
+                    type="button" role="tab" onclick="switchMode('SCHEDULE', 'SMT Line @i')">
+                Line @i
+            </button>
+        </li>
+    }
+</ul>
+
+<div class="tab-content border border-top-0 p-3 bg-white rounded-bottom shadow-sm" id="mainTabContent">
+
+    <div class="tab-pane fade show active" id="content-all" role="tabpanel">
+        <div class="d-flex justify-content-between align-items-center mb-3 p-2 bg-light rounded">
+            <div class="alert alert-primary py-1 px-3 mb-0 d-inline-flex align-items-center border-0">
+                <i class="bi bi-broadcast me-2"></i> Live Monitoring (Update tiap 15 menit)
+            </div>
+            <button id="btnRefreshLive" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-arrow-clockwise"></i> Refresh Now
+            </button>
+        </div>
+        <div id="liveDataContainer" class="row g-3">
+            </div>
+    </div>
+
+    @foreach (var i in Enumerable.Range(1, 6))
+    {
+        <div class="tab-pane fade" id="content-line-@i" role="tabpanel">
+            <div class="alert alert-secondary py-2 border-0 shadow-sm mb-3">
+                <div class="row align-items-center g-2">
+                    <div class="col-auto"><strong><i class="bi bi-calendar-range"></i> Periode Matriks:</strong></div>
+                    <div class="col-auto">
+                        <input type="date" id="startDate-line-@i" class="form-control form-control-sm" value="@DateTime.Now.ToString("yyyy-MM-dd")">
+                    </div>
+                    <div class="col-auto">s/d</div>
+                    <div class="col-auto">
+                        <input type="date" id="endDate-line-@i" class="form-control form-control-sm" value="@DateTime.Now.AddDays(5).ToString("yyyy-MM-dd")">
+                    </div>
+                    <div class="col-auto">
+                        <button class="btn btn-sm btn-dark px-3" onclick="loadSchedule('SMT Line @i', @i)">
+                            <i class="bi bi-search"></i> Tampilkan Matriks
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="scheduleContainer-line-@i" class="table-responsive bg-white rounded border">
+                <div class="text-center p-5 text-muted fst-italic">Silakan klik Tampilkan untuk memuat matriks jadwal.</div>
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+
+    <script>
+        const API_LIVE_URL = '@Url.Action("GetLiveDataByRWO", "Home")';
+        const API_SCHEDULE_URL = '@Url.Action("GetWeeklySchedule", "Home")';
+        const REFRESH_INTERVAL = 900000;
+        let liveInterval;
+        function reinitTooltips() {
+            $('[data-bs-toggle="tooltip"]').tooltip('dispose');
+            var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
+            tooltipTriggerList.map(function (tooltipTriggerEl) {
+                return new bootstrap.Tooltip(tooltipTriggerEl)
+            });
+        }
+        function renderSingleCard(item) {
+            const isNoProduction = item.remarks === "No Production Schedule" || item.prodOrderNo === "-";
+            const isMovedOut = item.estimatedFinishTime === "MOVED";
+            const progressPercent = item.plannedQuantity > 0 ? Math.min((item.totalOutput / item.plannedQuantity) * 100, 100) : 0;
+
+            let cardBorder = isNoProduction ? "border-secondary" : (isMovedOut ? "border-danger" : "border-primary");
+            let headerClass = isNoProduction ? "bg-secondary" : (isMovedOut ? "bg-danger" : "bg-primary");
+
+            let currentGroupDate = "";
+            const todayStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+
+            const hourlyRowsHtml = item.hourlyDetails.length > 0 ? item.hourlyDetails.map(h => {
+                const parts = h.hours.split('|');
+                const datePart = parts[0] ? parts[0].trim() : "";
+                const timePart = parts[1] ? parts[1].trim() : h.hours;
+                const isToday = datePart.includes(todayStr);
+
+                let groupHeader = "";
+
+                if (datePart !== currentGroupDate) {
+                    currentGroupDate = datePart;
+                    const headerBg = isToday ? 'bg-primary' : 'bg-dark';
+                    groupHeader = `
+                        <tr class="${headerBg} text-white">
+                            <td colspan="3" class="py-1 px-2 fw-bold" style="font-size: 0.6rem; letter-spacing: 0.5px;">
+                                <i class="bi bi-calendar3 me-1"></i> ${datePart} ${isToday ? '(HARI INI)' : '(HISTORY)'}
+                            </td>
+                        </tr>`;
+                }
+
+                return `
+                    ${groupHeader}
+                    <tr class="${isToday ? 'bg-primary bg-opacity-10' : ''} align-middle">
+                        <td class="ps-2 border-bottom-0">
+                            <div class="text-dark" style="font-size: 0.65rem;">${timePart}</div>
+                        </td>
+                        <td class="text-center border-bottom-0">
+                            <span class="badge rounded-pill bg-light text-dark border x-small" style="font-size: 0.55rem;">${h.side}</span>
+                        </td>
+                        <td class="text-end pe-2 fw-bold ${isToday ? 'text-primary' : 'text-secondary'} border-bottom-0" style="font-size: 0.7rem;">
+                            ${h.output.toLocaleString()}
+                        </td>
+                    </tr>`;
+            }).join('') : '<tr><td colspan="3" class="text-center text-muted py-3">No Hourly Data</td></tr>';
+            return `
+            <div class="col-xl-4 col-md-6 col-12 mb-3" style="${isMovedOut ? 'opacity: 0.8; filter: saturate(0.8);' : ''}">
+                <div class="card card-smt-monitor shadow-sm ${cardBorder}">
+                    <div class="card-header ${headerClass} text-white py-2">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="badge bg-white ${isMovedOut ? 'text-danger' : 'text-primary'} fs-4">Line: ${item.smtLine.replace('Line ', '')}</span>
+                            <span class="badge bg-dark border border-light opacity-75 x-small">${isMovedOut ? 'MOVED OUT' : item.sideType}</span>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        ${item.previousLineAlert ? `<div class="alert alert-danger py-1 px-2 mb-2 x-small border-start border-3 border-danger bg-danger bg-opacity-10">${item.previousLineAlert}</div>` : ''}
+                        <div class="mb-3 p-2 bg-light border-start border-primary border-3 rounded shadow-sm">
+                            <div class="d-flex justify-content-between align-items-start mb-1">
+                                <div class="d-flex flex-column">
+                                    <small class="text-uppercase text-muted fw-bold" style="font-size: 0.55rem; letter-spacing: 0.5px;">Work Order</small>
+                                    <span class="fw-bold text-primary text-truncate" style="font-size: 0.9rem; line-height: 1.1;">
+                                        ${item.prodOrderNo}
+                                    </span>
+                                </div>
+                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1" style="font-size: 0.6rem;">
+                                    <i class="bi bi-person-fill me-1"></i>${item.customer || 'N/A'}
+                                </span>
+                            </div>
+
+                            <hr class="my-1 opacity-50">
+
+                            <div class="row g-0">
+                                <div class="col-12 mb-1">
+                                    <div class="text-truncate text-dark fw-semibold" style="font-size: 0.75rem;" title="${item.itemNo}">
+                                        <i class="bi bi-cpu me-1 text-muted"></i>${item.itemNo}
+                                    </div>
+                                </div>
+                                <div class="col-12">
+                                    <div class="text-muted d-block text-truncate" style="font-size: 0.65rem; font-style: italic;" title="${item.description}">
+                                        ${item.description || 'No description provided'}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row g-1 text-center mb-2">
+                            <div class="col-6">
+                                <div class="border rounded py-1 bg-white">
+                                    <div class="text-muted" style="font-size: 0.55rem;">PLAN QTY</div>
+                                    <div class="fw-bold text-primary" style="font-size: 0.8rem;">${item.plannedQuantity.toLocaleString()}</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="border rounded py-1 bg-white">
+                                    <div class="text-muted" style="font-size: 0.55rem;">TOTAL OUT</div>
+                                    <div class="fw-bold text-success" style="font-size: 0.8rem;">${item.totalOutput.toLocaleString()}</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 text-center mb-2">
+                            <div class="col-6 border-end">
+                                <div class="x-small text-muted fw-bold">TOP OUTPUT</div>
+                                <div class="fw-bold text-dark" style="font-size: 1rem;">${item.topOutput.toLocaleString()}</div>
+                                <span class="badge ${item.topStatus === 'On Progress' ? 'bg-success' : 'bg-secondary'} px-2" style="font-size: 0.55rem;">${item.topStatus}</span>
+                            </div>
+                            <div class="col-6">
+                                <div class="x-small text-muted fw-bold">BOT OUTPUT</div>
+                                <div class="fw-bold text-dark" style="font-size: 1rem;">${item.botOutput.toLocaleString()}</div>
+                                <span class="badge ${item.botStatus === 'On Progress' ? 'bg-success' : 'bg-secondary'} px-2" style="font-size: 0.55rem;">${item.botStatus}</span>
+                            </div>
+                        </div>
+
+                        <div class="mb-2">
+                            <div class="d-flex justify-content-between x-small mb-1 fw-bold">
+                                <span>Overall Progress</span>
+                                <span>${progressPercent.toFixed(1)}%</span>
+                            </div>
+                            <div class="progress" style="height: 8px; border-radius: 4px;">
+                                <div class="progress-bar ${isMovedOut ? 'bg-secondary' : 'bg-success'} progress-bar-striped progress-bar-animated"
+                                     style="width: ${progressPercent}%" role="progressbar"></div>
+                            </div>
+                        </div>
+
+                        <div class="hourly-scroll-area">
+                            <table class="table table-sm table-hover mb-0">
+                                <thead class="table-dark sticky-top">
+                                    <tr style="font-size: 0.55rem;">
+                                        <th class="ps-2">Range</th>
+                                        <th class="text-center">Side</th>
+                                        <th class="text-end pe-2">Out</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${hourlyRowsHtml}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="card-footer bg-white py-1 text-center border-top-0">
+                        <small class="text-muted fst-italic" style="font-size: 0.6rem;">Est: ${item.estimatedFinishTime}</small>
+                    </div>
+                </div>
+            </div>`;
+        }
+        function loadLiveData(isBackground = false) {
+            const container = $('#liveDataContainer');
+            if(!isBackground) container.html('<div class="text-center p-5"><div class="spinner-border text-primary"></div><p>Fetching Live MESData...</p></div>');
+
+            $.get(API_LIVE_URL, function(data) {
+                if (!data || data.length === 0) {
+                    container.html(`
+                        <div class="col-12">
+                            <div class="alert alert-info text-center shadow-sm">
+                                <i class="bi bi-info-circle fs-3 d-block mb-2"></i>
+                                <strong>No Active Production Found</strong><br>
+                                Tidak ada RWO yang terdeteksi berjalan di MESData untuk tanggal hari ini.
+                            </div>
+                        </div>`);
+                    return;
+                }
+
+                const html = data.map(item => renderSingleCard(item)).join('');
+                container.html(html);
+            });
+        }
+
+        function loadSchedule(lineName, lineIndex) {
+            const idx = String(lineIndex);
+            const container = $(`#scheduleContainer-line-${idx}`);
+            const startStr = $(`#startDate-line-${idx}`).val();
+            const endStr = $(`#endDate-line-${idx}`).val();
+
+            container.html('<div class="text-center p-5"><div class="spinner-border text-secondary"></div><p>Generating Matrix...</p></div>');
+
+            $.get(API_SCHEDULE_URL, { line: lineName, startDate: startStr, endDate: endStr }, function(data) {
+                const startDate = new Date(startStr);
+                const endDate = new Date(endStr);
+                const dateArray = [];
+                let dt = new Date(startDate);
+
+                while (dt <= endDate) {
+                    dateArray.push(new Date(dt));
+                    dt.setDate(dt.getDate() + 1);
+                }
+
+                let html = `
+                    <table class="table table-bordered mb-0 align-top shadow-sm" style="font-size: 0.82rem; min-width: 1200px;">
+                        <thead class="bg-primary text-white text-center">
+                            <tr>
+                                <th class="bg-dark sticky-col text-white" style="width: 150px; z-index: 1021;">Date</th>
+                                ${dateArray.map(d => {
+                                    const isSunday = d.getDay() === 0;
+                                    return `<th class="py-2 ${isSunday ? 'bg-danger' : ''}">${d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })}</th>`;
+                                }).join('')}
+                            </tr>
+                            <tr>
+                                <th class="bg-secondary text-white sticky-col" style="z-index: 1021;">${lineName}</th>
+                                ${dateArray.map(d => `<th class="fw-normal small py-1 bg-light text-dark">${d.toLocaleDateString('id-ID', { weekday: 'long' })}</th>`).join('')}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="bg-light fw-bold sticky-col text-center" style="vertical-align: middle; z-index: 1020;">Active Jobs</td>
+                                ${dateArray.map(date => {
+                                    const currentDtStr = date.toISOString().split('T')[0];
+                                    const jobsOnDate = data.filter(j => j.currentViewDate.split('T')[0] === currentDtStr);
+                                    const isSunday = date.getDay() === 0;
+
+                                    return `
+                                        <td class="p-2 align-top" style="min-width: 240px; background-color: ${isSunday ? '#fff5f5' : '#f8f9fa'}; border-right: 1px dashed #ccc;">
+                                            ${jobsOnDate.length > 0 ? jobsOnDate.map(job => renderScheduleMiniCard(job, date)).join('') : '<div class="text-center text-muted x-small mt-2 opacity-50">- No Schedule -</div>'}
+                                        </td>`;
+                                }).join('')}
+                            </tr>
+                        </tbody>
+                    </table>`;
+                container.html(html);
+                reinitTooltips();
+            });
+        }
+
+        function renderScheduleMiniCard(job, viewDate) {
+            const viewDateStr = viewDate.toISOString().split('T')[0];
+            const startDateStr = job.startDate.split('T')[0];
+            const finishDateStr = job.finishDate.split('T')[0];
+
+            const isFirstDay = startDateStr === viewDateStr;
+            const isLastDay = finishDateStr === viewDateStr;
+
+            const balance = parseFloat(job.remainingQuantity) || 0;
+            const isCompleted = balance <= 0;
+            let borderCol = isCompleted ? '#0d6efd' : '#198754';
+            if (!isCompleted && new Date(job.finishDate) < new Date()) borderCol = '#fd7e14';
+
+            const finishDateObj = new Date(job.finishDate);
+
+            return `
+                <div class="card mb-2 shadow-sm border-0 ${!isFirstDay ? 'opacity-75' : ''}"
+                     style="border-left: 5px solid ${borderCol} !important; border-radius: 8px; transition: 0.2s;"
+                     onmouseover="this.style.transform='scale(1.02)'"
+                     onmouseout="this.style.transform='scale(1)'"
+                     data-bs-toggle="tooltip" data-bs-html="true"
+                     title="<div class='text-start'><strong>PO:</strong> ${job.prodOrderNo}<br/><strong>Item:</strong> ${job.itemNo}<br/><strong>Line:</strong> ${job.lineUsed}</div>">
+                    <div class="card-body p-2">
+                        <div class="d-flex justify-content-between align-items-start mb-1">
+                            <span class="badge ${isCompleted ? 'bg-success' : 'bg-primary'} x-small" style="font-size:0.55rem;">
+                                ${isCompleted ? 'COMPLETED' : (isFirstDay ? 'START' : 'CONT.')}
+                            </span>
+                            <span class="text-muted fw-bold" style="font-size:0.6rem;">#${job.scheduleId}</span>
+                        </div>
+
+                        <div class="fw-bold text-primary text-truncate mb-0" style="font-size: 0.8rem;">${job.customer}</div>
+                        <div class="fw-bold text-dark small text-truncate">${job.itemNo}</div>
+
+                        <div class="d-flex justify-content-between x-small mt-2 pt-1 border-top">
+                            <span class="text-muted">RWO:</span>
+                            <strong class="text-dark">${job.prodOrderNo}</strong>
+                        </div>
+
+                        <div class="mt-2 p-1 bg-light border rounded text-center shadow-sm">
+                            <div class="text-muted" style="font-size: 0.55rem; text-transform: uppercase;">Target Selesai:</div>
+                            <div class="fw-bold ${isLastDay ? 'text-danger' : 'text-dark'}" style="font-size: 0.7rem;">
+                                <i class="bi bi-clock-history me-1"></i>
+                                ${finishDateObj.toLocaleDateString('id-ID', {day:'2-digit', month:'short'})} - ${job.startTime}
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mt-2">
+                            <div class="x-small">
+                                <span class="text-muted">Sisa:</span>
+                                <strong class="${isCompleted ? 'text-success' : 'text-danger'}">${Math.round(balance).toLocaleString('id-ID')}</strong>
+                            </div>
+                            <i class="bi ${isCompleted ? 'bi-check-circle-fill text-success' : 'bi-play-circle-fill text-primary'}"></i>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        function switchMode(mode, lineName) {
+            if (mode === 'SCHEDULE') {
+                if (liveInterval) clearInterval(liveInterval);
+                const lineNum = String(lineName).match(/\d+/)[0];
+                if(typeof loadSchedule === "function") loadSchedule(lineName, lineNum);
+            } else {
+                loadLiveData(false);
+                if (!liveInterval) liveInterval = setInterval(() => loadLiveData(true), REFRESH_INTERVAL);
+            }
+        }
+
+        $(document).ready(function() {
+            loadLiveData(false);
+            liveInterval = setInterval(() => loadLiveData(true), REFRESH_INTERVAL);
+
+            $('#btnRefreshLive').click(function() {
+                loadLiveData(true);
+                const btn = $(this);
+                btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span>');
+                setTimeout(() => btn.prop('disabled', false).html('<i class="bi bi-arrow-clockwise"></i> Refresh Now'), 1000);
+            });
+        });
+    </script>
+}
+
+<style>
+
+    #liveDataContainer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: stretch;
+    }
+
+    .card-smt-monitor {
+        transition: all 0.3s cubic-bezier(.25,.8,.25,1);
+        height: 580px;
+        display: flex;
+        flex-direction: column;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid rgba(0,0,0,.125);
+    }
+
+    .card-smt-monitor:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 10px 20px rgba(0,0,0,0.1) !important;
+    }
+
+    .card-smt-monitor .card-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px !important;
+        overflow: hidden;
+    }
+    .hourly-scroll-area {
+        flex-grow: 1;
+        max-height: 200px;
+        overflow-y: auto;
+        border: 1px solid #eee;
+        border-radius: 8px;
+        background: #fdfdfd;
+        scrollbar-width: thin;
+    }
+    .hourly-scroll-area table thead tr {
+        height: 25px;
+    }
+
+    .hourly-scroll-area .bg-primary,
+    .hourly-scroll-area .bg-dark {
+        position: sticky;
+        top: 20px;
+        z-index: 5;
+    }
+
+    .hourly-scroll-area::-webkit-scrollbar { width: 4px; }
+    .hourly-scroll-area::-webkit-scrollbar-thumb { background: #ccc; border-radius: 10px; }
+
+    .x-small { font-size: 0.65rem; line-height: 1.2; }
+    .text-danger { color: #dc3545 !important; }
+    .sticky-top { position: sticky; top: 0; z-index: 10; }
+</style>

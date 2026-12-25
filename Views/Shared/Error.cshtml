@@ -1,0 +1,19 @@
+@model ProductionPlanningSystem.Models.ErrorViewModel
+
+@{
+    ViewData["Title"] = "Error";
+}
+
+<h1 class="text-danger">Error.</h1>
+<h2 class="text-danger">Terjadi kesalahan saat memproses permintaan Anda.</h2>
+
+@if (Model != null && Model.ShowRequestId) // Menggunakan properti ShowRequestId
+{
+    <p>
+        <strong>Request ID:</strong> <code>@Model.RequestId</code>
+    </p>
+}
+
+<p>
+    Sistem Perencanaan Produksi sedang mengalami kesulitan. Silakan coba kembali nanti atau hubungi administrator sistem.
+</p>
